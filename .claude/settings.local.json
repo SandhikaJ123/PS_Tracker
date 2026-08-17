@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(chmod +x verify-setup.sh)",
+      "Bash(./verify-setup.sh)",
+      "Bash(docker compose *)",
+      "Bash(python -m py_compile backend/app/api/v1/clients.py)",
+      "Bash(python -c \"from app.core.database import engine; from app.models import *; print\\('Imports successful'\\)\")"
+    ]
+  }
+}

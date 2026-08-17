@@ -1,0 +1,76 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: consumption_tracker_db
+    environment:
+      POSTGRES_DB: consumption_db
+      POSTGRES_USER: consumption_user
+      POSTGRES_PASSWORD: consumption_pass
+      POSTGRES_INITDB_ARGS: "-E UTF8 -A trust"
+    ports:
+      - "5434:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backend/init_db.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U consumption_user -d consumption_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - consumption_network
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: consumption_tracker_backend
+    environment:
+      DATABASE_URL: postgresql://consumption_user:consumption_pass@postgres:5432/consumption_db
+      AUTH_MODE: dev
+      SECRET_KEY: dev-secret-key-change-in-production-environment
+      CORS_ORIGINS: "http://localhost:5173,http://localhost:3000"
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+      - backend_storage:/app/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    networks:
+      - consumption_network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8000/api/v1/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.dev
+    container_name: consumption_tracker_frontend
+    environment:
+      VITE_API_BASE_URL: http://localhost:8000/api/v1
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    depends_on:
+      - backend
+    command: npm run dev -- --host 0.0.0.0
+    networks:
+      - consumption_network
+
+volumes:
+  postgres_data:
+  backend_storage:
+
+networks:
+  consumption_network:
+    driver: bridge
